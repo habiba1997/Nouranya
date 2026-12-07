@@ -59,6 +59,8 @@ export async function loadData(): Promise<Data> {
     }),
   );
   const school = Object.fromEntries(values) as unknown as Data;
+  // Keep historical records in the database, but hide inactive students everywhere.
+  school.students = school.students.filter((student) => student.active);
   school.students = sortStudentsByRegister(school.students);
   school.teacher_students = school.student_teacher_assignments.flatMap((a) =>
     a.individual_teacher_id
