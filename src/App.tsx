@@ -12,6 +12,7 @@ import {
 import AdminAssignments from "./components/AdminAssignments";
 import AdminSchedules from "./components/AdminSchedules";
 import AdminOverview from "./components/AdminOverview";
+import PastWeeksOverview from "./components/PastWeeksOverview";
 import SavedWeeklySummary from "./components/SavedWeeklySummary";
 import AdminFollowup, { AdminFollowupCards, RepeatedAbsence } from "./components/AdminFollowup";
 import { sessionAccess, weeklyPatch, teacherLabel } from "./lib/assignments";
@@ -1002,6 +1003,7 @@ function Dashboard({ data, profile }: { data: Data; profile: Profile }) {
           </section>
         </aside>
       </div>
+      {admin && <PastWeeksOverview data={data} />}
     </>
   );
 }
@@ -1893,6 +1895,7 @@ function Exams({
     [search, setSearch] = useState(""),
     [teacher, setTeacher] = useState(""),
     [min, setMin] = useState(""),
+    [examStatus, setExamStatus] = useState(""),
     [max, setMax] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -1967,6 +1970,7 @@ function Exams({
         (r) => r.student_id === s.id && r.exam_id === examId,
       );
       return (
+        (!admin || !examStatus || (examStatus === "recorded" ? r?.score != null : r?.score == null)) &&
         (!teacher || data.student_teacher_assignments.some((a) => a.student_id === s.id && (a.individual_teacher_id === teacher || a.online_teacher_id === teacher))) &&
         (exam?.exam_type === "MIDTERM_1" || min === "" || (!!r && r.score >= Number(min))) &&
         (exam?.exam_type === "MIDTERM_1" || max === "" || (!!r && r.score <= Number(max)))
@@ -2024,6 +2028,11 @@ function Exams({
           <span className="exam-maximum">
             الدرجة النهائية: <strong>{exam?.max_score ?? "غير محددة"}</strong>
           </span>
+          {admin && <select aria-label="حالة تسجيل درجة الاختبار" value={examStatus} onChange={e => setExamStatus(e.target.value)}>
+            <option value="">كل حالات تسجيل الدرجات</option>
+            <option value="recorded">تم تسجيل الدرجة</option>
+            <option value="missing">لم تُسجّل الدرجة بعد</option>
+          </select>}
           <Search value={search} onChange={setSearch} />
           <TeacherSelect data={data} value={teacher} onChange={setTeacher} />
           {admin && (

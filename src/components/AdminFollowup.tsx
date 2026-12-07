@@ -71,7 +71,7 @@ export default function AdminFollowup({ data }: { data: Data }) {
 export function RepeatedAbsence({ data }: { data: Data }) {
   const [teacher, setTeacher] = useSearchParams();
   const selected = teacher.get("teacher") || "";
-  const rows = data.students.flatMap(student => {
+  const rows = data.students.filter(student => student.active).flatMap(student => {
     const assignment = data.student_teacher_assignments.find(a => a.student_id === student.id);
     const teacherIds = [assignment?.individual_teacher_id, assignment?.online_teacher_id].filter(Boolean);
     if (selected && !teacherIds.includes(selected)) return [];
