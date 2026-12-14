@@ -2374,3 +2374,16 @@ td {
 .saved-weekly-summary details { border-top: 1px solid #e5dfd4; padding: 10px 0; }
 .saved-weekly-summary summary { cursor: pointer; min-height: 44px; padding: 10px 0; }
 .saved-weekly-summary li { padding: 6px 0; }
+
+.missing-homework-summary { padding: 0 20px 14px; color: #756b5e; }
+.missing-homework-list { display: grid; gap: 12px; padding: 0 20px 20px; }
+.missing-homework-list details { border: 1px solid #e5ddcf; border-radius: 12px; background: #fffdf9; overflow: hidden; }
+.missing-homework-list summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; cursor: pointer; }
+.missing-homework-list summary span { color: #756b5e; white-space: nowrap; }
+.missing-homework-list ul { list-style: none; margin: 0; padding: 0 16px 10px; }
+.missing-homework-list li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #eee7dc; }
+.missing-homework-list li strong { color: #845844; white-space: nowrap; }
+.missing-homework-note { margin: 0; padding: 0 20px 20px; color: #756b5e; line-height: 1.8; }
+@media (max-width: 700px) {
+  .missing-homework-list li { flex-direction: column; gap: 3px; }
+}

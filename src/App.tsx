@@ -14,10 +14,12 @@ import AdminSchedules from "./components/AdminSchedules";
 import AdminOverview from "./components/AdminOverview";
 import PastWeeksOverview from "./components/PastWeeksOverview";
 import SavedWeeklySummary from "./components/SavedWeeklySummary";
+import MissingHomework from "./components/MissingHomework";
 import AdminFollowup, { AdminFollowupCards, RepeatedAbsence } from "./components/AdminFollowup";
 import { sessionAccess, weeklyPatch, teacherLabel } from "./lib/assignments";
 import { supabase } from "./lib/supabase";
 import { examName, pretty, saturday, shiftWeek } from "./lib/dates";
+import { exportAttendanceWorkbook } from "./lib/exportAttendanceWorkbook";
 import {
   getProfile,
   loadData,
@@ -120,77 +122,6 @@ function downloadCsv(filename: string, rows: unknown[][]) {
   link.click();
   URL.revokeObjectURL(link.href);
 }
-function attendanceValue(
-  attended: boolean | null | undefined,
-  excused = false,
-) {
-  if (attended == null) return "لم يُسجل";
-  if (attended) return "حاضر";
-  return excused ? "م" : "غائب";
-}
-function homeworkValue(record: Weekly | undefined) {
-  if (record?.homework_completed == null) return "لم يُسجل";
-  if (!record.homework_completed) return "لم يُحل";
-  return record.homework_late ? "متأخر" : "تم";
-}
-function exportAttendance(data: Data) {
-  const firstWeek = "2026-10-10";
-  const currentWeek = saturday();
-  const weeks = Array.from(
-    new Set([
-      firstWeek,
-      ...data.weekly_plans.map((r) => r.week_start_date),
-      ...data.weekly_records.map((r) => r.week_start_date),
-      ...data.group_attendance_records.map((r) => r.week_start_date),
-    ]),
-  ).filter((week) => week >= firstWeek).sort();
-  const headers = ["الاسم", "معلمة الفردية", "معلمة الأونلاين"];
-  for (const week of weeks)
-    headers.push(
-      `${week.slice(8, 10)}/${week.slice(5, 7)} - المجمعة`,
-      `${week.slice(8, 10)}/${week.slice(5, 7)} - الفردية`,
-      `${week.slice(8, 10)}/${week.slice(5, 7)} - الأونلاين`,
-      `${week.slice(8, 10)}/${week.slice(5, 7)} - الواجب`,
-    );
-  const rows: unknown[][] = [headers];
-  for (const student of data.students.filter((s) => s.active)) {
-    const assignment = data.student_teacher_assignments.find(
-      (a) => a.student_id === student.id,
-    );
-    const row: unknown[] = [
-      student.full_name,
-      teacherLabel(data, assignment?.individual_teacher_id),
-      teacherLabel(data, assignment?.online_teacher_id),
-    ];
-    for (const week of weeks) {
-      if (week > currentWeek) {
-        row.push("", "", "", "");
-        continue;
-      }
-      const weekly = data.weekly_records.find(
-        (r) => r.student_id === student.id && r.week_start_date === week,
-      );
-      const group = data.group_attendance_records.find(
-        (r) => r.student_id === student.id && r.week_start_date === week,
-      );
-      const values = [
-        group
-          ? group.attended
-            ? "حاضر"
-            : group.excused
-              ? "م"
-              : "غائب"
-          : "لم يُسجل",
-        attendanceValue(weekly?.saturday_attended, weekly?.saturday_excused),
-        attendanceValue(weekly?.midweek_attended, weekly?.midweek_excused),
-        homeworkValue(weekly),
-      ];
-      row.push(...values);
-    }
-    rows.push(row);
-  }
-  downloadCsv(`كشف-الحضور-${new Date().toISOString().slice(0, 10)}.csv`, rows);
-}
 function exportExams(data: Data) {
   const rows: unknown[][] = [
     ["الاسم", "المعلمة", "المعلمة التي سجلت الاختبار"],
@@ -286,6 +217,7 @@ function Application() {
     : [
         ["الرئيسية", ""],
         ["إدخال الأسبوع", "/weekly"],
+        ["الواجبات التي لم تُحل", "/missing-homework"],
         ...(canRecordGroup
           ? [["غياب الحلقة المجمعة", "/group-attendance"]]
           : []),
@@ -441,6 +373,7 @@ function Application() {
                     }
                   />
                   <Route path="/teacher/my-exams" element={<MyStudentExams data={data} profile={profile} />} />
+                  <Route path="/teacher/missing-homework" element={<MissingHomework data={data} profile={profile} />} />
                   {canRecordGroup && (
                     <Route
                       path="/teacher/group-attendance"
@@ -739,7 +672,7 @@ function Dashboard({ data, profile }: { data: Data; profile: Profile }) {
             </div>
           </div>
           <div className="export-actions">
-            <button className="primary" onClick={() => exportAttendance(data)}>
+            <button className="primary" onClick={() => void exportAttendanceWorkbook(data)}>
               تنزيل كشف الحضور
             </button>
             <button onClick={() => exportExams(data)}>
@@ -747,8 +680,7 @@ function Dashboard({ data, profile }: { data: Data; profile: Profile }) {
             </button>
           </div>
           <p className="export-legend">
-            في كشف الحضور: م = غياب بعذر، متأخر = واجب متأخر. يبدأ الكشف من
-            10/10، وتظل خانات الأسابيع القادمة فارغة حتى يبدأ أسبوعها.
+            في كشف الحضور: ✓ = حاضر أو واجب تم، غ = غائب، م = غياب بعذر، ✗ = لم يُحل الواجب، ومتأخر = واجب متأخر. الخانات غير المسجلة فارغة.
           </p>
         </section>
       )}
