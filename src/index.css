@@ -2240,6 +2240,12 @@ td {
   gap: 12px;
   flex-wrap: wrap;
 }
+.plan-content-input { margin-bottom: 16px; }
+.plan-quick-add, .weekly-plan-weeks { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-quick-add select, .plan-quick-add button, .weekly-plan-weeks button { min-height: 44px; }
+.plan-quick-add select { min-width: 145px; }
+.weekly-plan-weeks { padding: 0 20px 20px; }
+.weekly-plan-weeks .active { background: #574636; color: #fff; }
 @media (max-width: 700px) {
   .weekly-plan-content {
     grid-template-columns: 1fr;

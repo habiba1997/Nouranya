@@ -167,6 +167,17 @@ function Application() {
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
+    const username = sessionStorage.getItem("nouranya-session");
+    if (!username) return;
+    let cancelled = false;
+    Promise.all([getProfile(username), loadData()]).then(([savedProfile, school]) => {
+      if (!cancelled) { setProfile(savedProfile); setData(school); }
+    }).catch(() => {
+      sessionStorage.removeItem("nouranya-session");
+    });
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
   async function refresh() {
@@ -189,9 +200,11 @@ function Application() {
     const school = await loadData();
     setProfile(p);
     setData(school);
+    sessionStorage.setItem("nouranya-session", p.username);
     navigate(p.role === "ADMIN" ? "/admin" : "/teacher");
   }
   function logout() {
+    sessionStorage.removeItem("nouranya-session");
     setProfile(null);
     setData(null);
     setError("");
@@ -210,6 +223,7 @@ function Application() {
         ["توزيع الطلاب", "/assignments"],
         ["مواعيد المعلمات", "/schedules"],
         ["الحضور والواجب", "/attendance"],
+        ["خطط الأسابيع", "/weekly-plans"],
         ["الغياب المتكرر", "/repeated-absence"],
         ["الاختبارات والحضور", "/exams"],
         ["الاختبارات", "/exam-settings"],
@@ -342,6 +356,7 @@ function Application() {
                       />
                     }
                   />
+                  <Route path="/admin/weekly-plans" element={<WeeklyPlansPage data={data} action={action} />} />
                   <Route path="/admin/repeated-absence" element={<RepeatedAbsence data={data} />} />
                   <Route
                     path="/admin/exams"
@@ -1042,6 +1057,38 @@ function TriState({
     </select>
   );
 }
+const lessonNames = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر", "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر"];
+function PlanContentInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const [selected, setSelected] = useState("الدرس الأول");
+  function add(text: string) {
+    const lines = value.split("\n").map(line => line.trim()).filter(Boolean);
+    if (!lines.includes(text)) onChange([...lines, text].join("\n"));
+  }
+  return <div className="plan-content-input">
+    <label>{label}<textarea value={value} placeholder="اختاري الدروس أو اكتبي تفاصيل الخطة" onChange={(event) => onChange(event.target.value)} /></label>
+    <div className="plan-quick-add">
+      <select aria-label={`اختاري درس ${label}`} value={selected} onChange={(event) => setSelected(event.target.value)}>
+        {lessonNames.map(name => <option key={name} value={`الدرس ${name}`}>الدرس {name}</option>)}
+      </select>
+      <button type="button" onClick={() => add(selected)}>إضافة الدرس</button>
+      <button type="button" onClick={() => add("مراجعة")}>مراجعة</button>
+      <button type="button" onClick={() => add("امتحان")}>امتحان</button>
+    </div>
+  </div>;
+}
+function WeeklyPlansPage({ data, action }: { data: Data; action: Action }) {
+  const [week, setWeek] = useState(saturday());
+  return <>
+    <Heading eyebrow="إعداد الإدارة" title="خطط الأسابيع" description="اختاري الأسبوع، ثم أضيفي درسين أو ثلاثة أو حددي المراجعة والامتحان لكل حلقة.">
+      <WeekPicker week={week} setWeek={setWeek} />
+    </Heading>
+    <WeeklyPlanCard key={week} week={week} plan={data.weekly_plans.find(plan => plan.week_start_date === week)} action={action} />
+    <section className="panel weekly-plan-history"><div className="panel-heading"><h2>الأسابيع المحفوظة</h2></div>
+      <div className="weekly-plan-weeks">{[...data.weekly_plans].sort((a, b) => b.week_start_date.localeCompare(a.week_start_date)).map(plan => <button className={plan.week_start_date === week ? "active" : ""} key={plan.week_start_date} onClick={() => setWeek(plan.week_start_date)}>{pretty(plan.week_start_date)}</button>)}</div>
+      {!data.weekly_plans.length && <p className="weekly-plan-empty">لم تُحفظ خطط أسابيع بعد.</p>}
+    </section>
+  </>;
+}
 function WeeklyPlanCard({
   week,
   plan,
@@ -1113,18 +1160,7 @@ function WeeklyPlanCard({
           <p>
             خطة أسبوع <bdi>{pretty(week)}</bdi>
           </p>
-          {fields.map(([field, label]) => (
-            <label key={field}>
-              {label}
-              <textarea
-                value={draft[field]}
-                placeholder="اكتبي محتوى الحلقة"
-                onChange={(event) =>
-                  setDraft({ ...draft, [field]: event.target.value })
-                }
-              />
-            </label>
-          ))}
+          {fields.map(([field, label]) => <PlanContentInput key={field} label={label} value={draft[field]} onChange={(value) => setDraft(current => ({ ...current, [field]: value }))} />)}
           <div className="form-actions">
             <button className="primary" disabled={busy}>
               {busy ? "جارٍ الحفظ…" : "حفظ خطة الأسبوع"}
