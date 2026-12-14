@@ -12,11 +12,45 @@ const homework = (record: Weekly | undefined) =>
 export async function exportAttendanceWorkbook(data: Data) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("الحضور والواجب", { views: [{ rightToLeft: true, state: "frozen", xSplit: 2, ySplit: 3 }] });
   const currentWeek = saturday();
   const weeks = [...new Set([
     ...data.weekly_records.map(r => r.week_start_date),
     ...data.group_attendance_records.map(r => r.week_start_date),
   ])].filter(week => week >= "2026-10-10" && week <= currentWeek).sort();
+  const shownWeeks = weeks.length ? weeks : [currentWeek];
+  const lastColumn = 2 + shownWeeks.length * 4;
+  sheet.mergeCells(1, 1, 1, lastColumn);
+  sheet.getCell(1, 1).value = "كشف الحضور والواجب";
+  sheet.getRow(1).height = 34;
+  sheet.getCell(1, 1).font = { name: "Arial", size: 18, bold: true, color: { argb: "FF000000" } };
+  sheet.getCell(1, 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6E6E6" } };
+  sheet.getCell(1, 1).alignment = { horizontal: "center", vertical: "middle" };
+  sheet.mergeCells("A2:A3");
+  sheet.mergeCells("B2:B3");
+  sheet.getCell("A2").value = "المعلمة";
+  sheet.getCell("B2").value = "الطالبة";
+  for (const [index, week] of shownWeeks.entries()) {
+    const first = 3 + index * 4;
+    sheet.mergeCells(2, first, 2, first + 3);
+    sheet.getCell(2, first).value = `أسبوع ${week}`;
+    ["المجمعة", "الفردية", "الأونلاين", "الواجب"].forEach((heading, offset) => {
+      sheet.getCell(3, first + offset).value = heading;
+      sheet.getColumn(first + offset).width = offset === 3 ? 13 : 11;
+    });
+  }
+  sheet.getColumn(1).width = 26;
+  sheet.getColumn(2).width = 38;
+  for (const rowNumber of [2, 3]) {
+    const headingRow = sheet.getRow(rowNumber);
+    headingRow.height = 28;
+    headingRow.eachCell({ includeEmpty: true }, cell => {
+      cell.font = { name: "Arial", size: 12, bold: true, color: { argb: "FF000000" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6E6E6" } };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      cell.border = { bottom: { style: "thin", color: { argb: "FF999999" } } };
+    });
+  }
 
   const activeStudents = data.students.filter(student => student.active);
   const groups = new Map<string, typeof activeStudents>();
@@ -24,32 +58,15 @@ export async function exportAttendanceWorkbook(data: Data) {
     const teacherId = data.student_teacher_assignments.find(a => a.student_id === student.id)?.individual_teacher_id || "";
     groups.set(teacherId, [...(groups.get(teacherId) || []), student]);
   }
-  const orderedGroups = [...groups].sort(([a], [b]) => teacherLabel(data, a).localeCompare(teacherLabel(data, b), "ar"));
-  for (const week of weeks.length ? weeks : [currentWeek]) {
-    const sheet = workbook.addWorksheet(`أسبوع ${week}`, { views: [{ rightToLeft: true, state: "frozen", xSplit: 2, ySplit: 2 }] });
-    sheet.mergeCells("A1:F1");
-    sheet.getCell("A1").value = `كشف الحضور والواجب — أسبوع ${week}`;
-    sheet.getRow(1).height = 34;
-    sheet.getCell("A1").font = { name: "Arial", size: 18, bold: true, color: { argb: "FF000000" } };
-    sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6E6E6" } };
-    sheet.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
-    sheet.addRow(["المعلمة", "الطالبة", "المجمعة", "الفردية", "الأونلاين", "الواجب"]);
-    sheet.getRow(2).height = 30;
-    sheet.getRow(2).eachCell(cell => {
-      cell.font = { name: "Arial", size: 12, bold: true, color: { argb: "FF000000" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6E6E6" } };
-      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    });
-    sheet.getColumn(1).width = 26;
-    sheet.getColumn(2).width = 38;
-    for (let index = 3; index <= 6; index++) sheet.getColumn(index).width = index === 6 ? 13 : 11;
-    for (const [teacherId, students] of orderedGroups) {
+  for (const [teacherId, students] of groups) {
       const start = sheet.rowCount + 1;
       for (const student of students) {
         const row = [teacherLabel(data, teacherId), student.full_name];
-        const weekly = data.weekly_records.find(r => r.student_id === student.id && r.week_start_date === week);
-        const group = data.group_attendance_records.find(r => r.student_id === student.id && r.week_start_date === week);
-        row.push(status(group?.attended, group?.excused), status(weekly?.saturday_attended, weekly?.saturday_excused), status(weekly?.midweek_attended, weekly?.midweek_excused), homework(weekly));
+        for (const week of shownWeeks) {
+          const weekly = data.weekly_records.find(r => r.student_id === student.id && r.week_start_date === week);
+          const group = data.group_attendance_records.find(r => r.student_id === student.id && r.week_start_date === week);
+          row.push(status(group?.attended, group?.excused), status(weekly?.saturday_attended, weekly?.saturday_excused), status(weekly?.midweek_attended, weekly?.midweek_excused), homework(weekly));
+        }
         const added = sheet.addRow(row);
         added.height = 39;
         added.eachCell({ includeEmpty: true }, (cell, column) => {
@@ -63,10 +80,9 @@ export async function exportAttendanceWorkbook(data: Data) {
       teacherCell.font = { name: "Arial", size: 16, bold: true, color: { argb: "FF000000" } };
       teacherCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6E6E6" } };
       teacherCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-    }
-    sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: "1:2" };
-    sheet.headerFooter.oddFooter = "صفحة &P من &N";
   }
+  sheet.pageSetup = { orientation: "landscape", fitToPage: false, paperSize: 9, margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: "1:3" };
+  sheet.headerFooter.oddFooter = "صفحة &P من &N";
   const bytes = await workbook.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const link = document.createElement("a");
